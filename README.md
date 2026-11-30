@@ -50,6 +50,7 @@
 | 1. 격자 간격 | rows 100, 200, 400에 따른 삼각법과 래스터의 품질, 시간, Bottom-Left 차이 | `python tools/exp1_rows.py` |
 | 2. 복제 | 수량을 1~16배로 늘릴 때 시간 증가율 k와 순위 역전 | `python tools/exp2_scaling.py` |
 | 3. 실제 인스턴스 전체 | 23개 인스턴스, 10분 제한, 제한 시간 T별 추천 표, 모양 특징과 시간의 관계 | `python tools/exp3_instances.py` |
+| 4. 배치 순서 탐색 | 순서 3종(정렬 규칙, 국소 탐색, 유전 알고리즘) × 가능 위치 3종 = 9개 조합의 제한 시간 T(1분, 5분, 10분) 안 최소 길이 | `python tools/exp4_search.py --jobs 2` |
 
 결과는 `results/`에 CSV로 저장된다. `results/`는 git에 올리지 않으므로 결과 파일은 단톡방으로 공유한다.
 시간은 컴퓨터마다 다르니 비교할 때는 측정한 컴퓨터를 함께 적는다.
@@ -68,6 +69,7 @@ nesting/
   io/                변환기: sparrow JSON, ESICUP XML, DXF, SVG
 algorithms/
   baseline/          바운딩 박스 줄 쌓기 (검증·화면 개발용, 비교 대상 아님)
+  search/            배치 순서 탐색: 정렬 규칙, 국소 탐색, 유전 알고리즘 (실험 4)
   trig/              1. 삼각법 (Bottom-Left-Fill)
   nfp/               2. NFP
   raster/            3. 래스터
@@ -80,6 +82,8 @@ tools/
   exp1_rows.py       실험 1 격자 간격
   exp2_scaling.py    실험 2 복제 (실험 0 단계별 시간 포함)
   exp3_instances.py  실험 3 실제 인스턴스 전체
+  exp4_search.py     실험 4 배치 순서 탐색 9개 조합
+  search.py          배치 순서 탐색 실행 + 검증
   raster_experiment.py  래스터 격자 해상도 비교 (래스터 담당의 초기 실험)
   validate.py        solution 검증
   convert.py         파일 1개 → 공통 instance JSON
