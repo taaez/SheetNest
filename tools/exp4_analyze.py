@@ -2,6 +2,7 @@
 
 python tools/exp4_analyze.py                                  # results/exp4_search.csv
 python tools/exp4_analyze.py results/exp4_search.csv -o results/exp4
+python tools/exp4_analyze.py results/exp4_mult_search.csv          # 복제 실험 → results/exp4_mult_*
 
 출력 (-o 접두어, 기본 results/exp4)
   _summary.md   보고서용 요약: 시점별 9개 조합 표, 요인별 분석, 순위, 상위 2개와 하위 2개, 시간 초과
@@ -341,11 +342,12 @@ def main():
     args = ap.parse_args()
     rows, cps = load(args.csv)
     agg, insts = aggregate(rows, cps)
-    prefix = args.out or args.csv.with_name("exp4")
+    stem = args.csv.stem.replace("_search", "")  # exp4_search.csv → exp4, exp4_mult_search.csv → exp4_mult
+    prefix = args.out or args.csv.with_name(stem)
     prefix.parent.mkdir(parents=True, exist_ok=True)
     write_table(agg, insts, cps, prefix.with_name(prefix.name + "_table.csv"))
     summary(agg, insts, cps, rows, prefix.with_name(prefix.name + "_summary.md"))
-    trace = args.trace or args.csv.with_name("exp4_trace.jsonl")
+    trace = args.trace or args.csv.with_name(stem + "_trace.jsonl")
     svgs = curves(trace, rows, agg, insts, cps, prefix.with_name(prefix.name + "_curves.csv"), prefix)
     print(f"{prefix.name}_summary.md, _table.csv, _curves.csv, 그래프 {len(svgs)}개 → {prefix.parent}")
 

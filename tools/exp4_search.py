@@ -4,6 +4,7 @@ python tools/exp4_search.py                                   # 선정 7개, 9�
 python tools/exp4_search.py --jobs 2                          # 작업 2개 동시 (서버 2코어)
 python tools/exp4_search.py --time-max 300 --checkpoints 60 300
 python tools/exp4_search.py --instances fu jakobs1 --methods ls ga --placers raster --time-max 20 --checkpoints 10 20
+python tools/exp4_search.py --instances shirts --mult 1 4 16 -o results/exp4_mult_search.csv   # 복제 실험
 
 한 번 실행(최대 시간 --time-max)하면서 --checkpoints 시점마다 그때까지의 최선 길이를 읽는다.
 탐색은 제한 시간에 따라 동작이 바뀌지 않으므로, t초 시점 값은 제한 시간 t로 따로 돌린 결과와 같다
@@ -19,6 +20,8 @@ python tools/exp4_search.py --instances fu jakobs1 --methods ls ga --placers ras
   evals, cache_hits   : 실제 배치 횟수, 캐시로 건너뛴 횟수
   extra               : 방법별 정보 (재시작, 세대 수, 고른 규칙 등)
 정렬 규칙은 무작위가 없으므로 시드 0 하나만 돌린다.
+--mult로 부품 수량을 배수만큼 늘린 입력도 돌릴 수 있다(실험 2와 같은 복제 방식). 배수가 1보다 크면
+instance 열은 "shirts_x4"처럼 적고, pieces 열이 늘어난 부품 수다.
 """
 
 from __future__ import annotations
@@ -62,13 +65,28 @@ def cpu_name() -> str:
     return platform.processor() or platform.machine()
 
 
+def load_instance(path: str | Path, mult: int = 1) -> Instance:
+    """도면을 읽고 부품마다 수량을 mult배로 늘린다 (tools/exp2_scaling.py와 같은 방식)."""
+    if mult == 1:
+        return Instance.load(path)
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    for it in d["items"]:
+        it["quantity"] *= mult
+    d["name"] = f"{d.get('name', Path(path).stem)}_x{mult}"
+    return Instance.from_dict(d)
+
+
+def label(name: str, mult: int) -> str:
+    return name if mult == 1 else f"{name}_x{mult}"
+
+
 def params_for(placer: str, rows: int) -> dict:
     return {} if placer == "nfp" else {"rows": rows}
 
 
 def run_one(task: dict) -> tuple[dict, dict]:
     """작업 하나. 별도 프로세스에서 돈다."""
-    inst = Instance.load(task["path"])
+    inst = load_instance(task["path"], task.get("mult", 1))
     placer = algorithms.get_placer(task["placer"])
     params = params_for(task["placer"], task["rows"])
     res = METHODS[task["method"]](inst, placer, task["time_max"], seed=task["seed"], **params)
@@ -91,17 +109,21 @@ def run_one(task: dict) -> tuple[dict, dict]:
     return row, trace
 
 
-def baseline_lengths(names: list[str], paths: dict[str, Path], placers: list[str], rows: int, skip: set) -> dict:
-    """면적 큰 순 한 번 배치한 길이. 오래 걸리는 조합(skip)은 빈칸."""
+def baseline_lengths(
+    names: list[str], mults: list[int], paths: dict[str, Path], placers: list[str], rows: int, skip: set
+) -> dict:
+    """면적 큰 순 한 번 배치한 길이. 오래 걸리는 조합(skip)은 빈칸. 키는 (표시 이름, 방법)."""
     out = {}
     for n in names:
-        inst = Instance.load(paths[n])
-        for p in placers:
-            if (n, p) in skip:
-                out[(n, p)] = ""
-                continue
-            d = decode(inst, algorithms.get_placer(p), initial_order(inst), params_for(p, rows))
-            out[(n, p)] = round(d.length, 6)
+        for m in mults:
+            inst = load_instance(paths[n], m)
+            lab = label(n, m)
+            for p in placers:
+                if (lab, p) in skip or (n, p) in skip:
+                    out[(lab, p)] = ""
+                    continue
+                d = decode(inst, algorithms.get_placer(p), initial_order(inst), params_for(p, rows))
+                out[(lab, p)] = round(d.length, 6)
     return out
 
 
@@ -111,6 +133,7 @@ def main():
     ap.add_argument("--methods", nargs="*", default=list(METHODS), choices=list(METHODS))
     ap.add_argument("--placers", nargs="*", default=list(algorithms.COMPARED), choices=algorithms.COMPARED)
     ap.add_argument("--seeds", nargs="*", type=int, default=[0, 1, 2])
+    ap.add_argument("--mult", nargs="*", type=int, default=[1], help="부품 수량 배수 (복제 실험, 예: 1 4 16)")
     ap.add_argument("--time-max", type=float, default=600.0, help="한 실행의 제한 시간(초), 초기해 포함")
     ap.add_argument("--checkpoints", nargs="*", type=float, default=[60, 300, 600], help="기록할 제한 시간 T(초)")
     ap.add_argument("--rows", type=int, default=200)
@@ -143,11 +166,22 @@ def main():
 
     tasks = []
     for n in names:
-        for m in args.methods:
-            for p in args.placers:
-                for s in [0] if m == "rules" else args.seeds:
-                    if (n, m, p, s) not in done:
-                        tasks.append({"instance": n, "method": m, "placer": p, "seed": s, "path": str(paths[n])})
+        for mult in args.mult:
+            lab = label(n, mult)
+            for m in args.methods:
+                for p in args.placers:
+                    for s in [0] if m == "rules" else args.seeds:
+                        if (lab, m, p, s) not in done:
+                            tasks.append(
+                                {
+                                    "instance": lab,
+                                    "method": m,
+                                    "placer": p,
+                                    "seed": s,
+                                    "path": str(paths[n]),
+                                    "mult": mult,
+                                }
+                            )
     tasks.sort(key=lambda t: t["method"] != "rules")  # 금방 끝나는 정렬 규칙을 먼저
 
     slow = sum(1 for t in tasks if t["method"] != "rules")
@@ -155,7 +189,7 @@ def main():
     info = (
         f"# {platform.platform()} / {cpu_name()} / Python {platform.python_version()}"
         f" / cpu {os.cpu_count()} / jobs {args.jobs}\n"
-        f"# time_max {args.time_max:g}s, checkpoints {checkpoints}, seeds {args.seeds}, rows {args.rows}\n"
+        f"# time_max {args.time_max:g}s, checkpoints {checkpoints}, seeds {args.seeds}, rows {args.rows}, mult {args.mult}\n"
         f"# 작업 {len(tasks)}개 (이미 끝난 {len(done)}개 제외), 예상 약 {est_h:.1f}시간\n"
     )
     print(info, end="", flush=True)
@@ -165,7 +199,7 @@ def main():
         return
 
     skip = {tuple(s.split(":")) for s in args.skip_baseline}
-    base = baseline_lengths(names, paths, args.placers, args.rows, skip)
+    base = baseline_lengths(names, args.mult, paths, args.placers, args.rows, skip)
     for t in tasks:
         t |= {"rows": args.rows, "time_max": args.time_max, "checkpoints": checkpoints}
         t["baseline_len"] = base[(t["instance"], t["placer"])]
