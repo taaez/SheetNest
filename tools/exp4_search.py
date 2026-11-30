@@ -51,6 +51,17 @@ def selected() -> dict[str, Path]:
     return {p.stem: p for p in paths}
 
 
+def cpu_name() -> str:
+    """CPU 이름. Linux에서는 platform.processor()가 비어 있는 경우가 많아 /proc/cpuinfo를 읽는다."""
+    try:
+        for ln in Path("/proc/cpuinfo").read_text().splitlines():
+            if ln.startswith("model name"):
+                return ln.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or platform.machine()
+
+
 def params_for(placer: str, rows: int) -> dict:
     return {} if placer == "nfp" else {"rows": rows}
 
@@ -142,7 +153,7 @@ def main():
     slow = sum(1 for t in tasks if t["method"] != "rules")
     est_h = slow * args.time_max / max(1, args.jobs) / 3600
     info = (
-        f"# {platform.platform()} / {platform.processor() or platform.machine()} / Python {platform.python_version()}"
+        f"# {platform.platform()} / {cpu_name()} / Python {platform.python_version()}"
         f" / cpu {os.cpu_count()} / jobs {args.jobs}\n"
         f"# time_max {args.time_max:g}s, checkpoints {checkpoints}, seeds {args.seeds}, rows {args.rows}\n"
         f"# 작업 {len(tasks)}개 (이미 끝난 {len(done)}개 제외), 예상 약 {est_h:.1f}시간\n"
