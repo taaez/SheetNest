@@ -162,3 +162,11 @@ def test_genetic_and_rules_respect_deadline():
         assert res.timed_out and res.solution is None
     res = genetic(inst, algorithms.get_placer("raster"), 1.0, rows=200)
     assert not res.timed_out and res.elapsed_s < 1.2
+
+
+def test_local_search_starts_from_best_rule():
+    inst = small()
+    placer = algorithms.get_placer("raster")
+    rules = rule_search(inst, placer, 5.0, rows=30)
+    res = local_search(inst, placer, 0.5, seed=0, rows=30)
+    assert res.length <= rules.length + 1e-9
