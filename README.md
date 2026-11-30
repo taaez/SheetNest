@@ -83,6 +83,7 @@ tools/
   exp2_scaling.py    실험 2 복제 (실험 0 단계별 시간 포함)
   exp3_instances.py  실험 3 실제 인스턴스 전체
   exp4_search.py     실험 4 배치 순서 탐색 9개 조합
+  exp4_analyze.py    실험 4 결과 표, 요인별 분석, 수렴 그래프
   search.py          배치 순서 탐색 실행 + 검증
   raster_experiment.py  래스터 격자 해상도 비교 (래스터 담당의 초기 실험)
   validate.py        solution 검증
