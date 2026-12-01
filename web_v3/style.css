@@ -70,7 +70,7 @@ button.quiet { padding: 6px 12px; background: #fff; color: var(--ink); border: 1
 button.quiet:not(:disabled):hover { border-color: var(--ink); }
 :focus-visible { outline: 3px solid var(--chalk); outline-offset: 2px; }
 
-.summary { margin-top: 14px; display: grid; grid-template-columns: repeat(4, auto); gap: 4px 22px; justify-content: start; }
+.summary { margin-top: 14px; display: grid; grid-template-columns: repeat(5, auto); gap: 4px 22px; justify-content: start; }
 .summary div { font-size: 14px; color: var(--steel); }
 .summary b { display: block; font-size: 18px; font-weight: 600; color: var(--ink); }
 

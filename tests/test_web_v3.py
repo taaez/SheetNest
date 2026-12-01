@@ -42,6 +42,20 @@ def test_search_ok_valid_and_progress():
     assert common.Evaluator.__call__.__name__ == "__call__"  # 실행이 끝나면 감싼 것을 되돌린다
 
 
+def test_search_sends_best_so_far_snapshot():
+    """멈추거나 작업자를 끝내도 쓸 수 있도록, 계산 중에 최선 배치(snap)를 보낸다. 형식은 끝난 결과와 같다."""
+    bridge.load_path(str(FU))
+    msgs = []
+    r = json.loads(search_bridge.run_search("ls", "raster", 1.0, 0, lambda s: msgs.append(json.loads(s))))
+    snaps = [m["snap"] for m in msgs if "snap" in m]
+    assert snaps, "첫 배치가 끝나면 최선 배치를 보내야 한다"
+    first = snaps[0]
+    assert first["status"] == "ok" and first["valid"] and len(first["placements"]) == 12
+    assert first["key"] == "ls+raster" and first["baseline_length"] == first["trace"][0][1]
+    assert all(set(r) <= set(s) | {"extra"} for s in snaps)  # 끝난 결과의 키를 모두 가진다
+    assert snaps[-1]["length"] >= r["length"]  # 마지막으로 보낸 것보다 끝난 결과가 길지 않다
+
+
 def test_search_matches_exp4_rules():
     """정렬 규칙은 무작위가 없어 실험 4(tools/exp4_search.py)와 같은 길이를 낸다."""
     bridge.load_path(str(FU))

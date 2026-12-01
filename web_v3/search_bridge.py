@@ -6,6 +6,9 @@ tools/exp4_search.py와 같은 함수(METHODS)를 같은 설정(rows 200)으로 
 
 진행 상황은 progress(문자열 JSON) 콜백으로 보낸다. 탐색 코드는 고치지 않고, 실행하는 동안만
 평가기(Evaluator)의 호출을 감싸 최선 길이가 바뀌었을 때와 0.3초마다 알린다.
+
+최선 길이가 바뀌면 그때까지의 최선 배치(snap)도 몇 초에 한 번 함께 보낸다. 멈추기를 누르거나 조각 하나를 놓는 데
+너무 오래 걸려 화면이 작업자를 끝내도, 화면은 마지막으로 받은 최선 배치를 결과로 쓸 수 있다.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ import bridge
 import algorithms
 from algorithms.search import METHODS, common
 from nesting import geometry as g
+from nesting.model import make_solution
 from nesting.validate import validate
 
 ORDERS = [
@@ -34,6 +38,7 @@ PLACERS = [
 ]
 ROWS = 200  # 실험 4와 같은 값 (삼각법과 래스터)
 PROGRESS_EVERY_S = 0.3
+SNAP_EVERY_S = 3.0  # 최선 배치를 보내는 최소 간격. 검사 시간이 길면 그 5배까지 늘린다
 
 
 def combos() -> str:
@@ -64,16 +69,37 @@ def run_search(method: str, placer: str, time_limit_s: float, seed: int = 0, pro
 
     orig = common.Evaluator.__call__
     last = [0.0]
+    snap = {"at": -1e9, "pending": False, "every": SNAP_EVERY_S}
 
     def watched(self, order):
         n = len(self.trace)
         out = orig(self, order)
         if progress is not None:
             now = time.perf_counter()
-            if len(self.trace) != n or now - last[0] >= PROGRESS_EVERY_S:
+            improved = len(self.trace) != n
+            snap["pending"] = snap["pending"] or improved
+            msg = None
+            if improved or now - last[0] >= PROGRESS_EVERY_S:
                 last[0] = now
                 best = self.best_length if math.isfinite(self.best_length) else None
-                progress(json.dumps({"t": now - self.t0, "best": best, "evals": self.evals}))
+                msg = {"t": now - self.t0, "best": best, "evals": self.evals}
+            if snap["pending"] and self.best_placements is not None and now - snap["at"] >= snap["every"]:
+                t0 = time.perf_counter()
+                sol = make_solution(inst, base["key"], self.best_placements, (now - self.t0) * 1000, {})
+                info = {
+                    **base,
+                    "evals": self.evals,
+                    "cache_hits": self.cache_hits,
+                    "elapsed_s": now - self.t0,
+                    "trace": _trace(self.trace),
+                    "extra": {},
+                }
+                msg = msg or {"t": now - self.t0, "best": self.best_length, "evals": self.evals}
+                msg["snap"] = _pack(inst, sol, info, self.trace)
+                spent = time.perf_counter() - t0
+                snap.update(at=time.perf_counter(), pending=False, every=max(SNAP_EVERY_S, 5 * spent))
+            if msg is not None:
+                progress(json.dumps(msg, ensure_ascii=False, default=_json_default))
         return out
 
     common.Evaluator.__call__ = watched
@@ -92,13 +118,20 @@ def run_search(method: str, placer: str, time_limit_s: float, seed: int = 0, pro
         "evals": res.evals,
         "cache_hits": res.cache_hits,
         "elapsed_s": res.elapsed_s,
-        "trace": [[round(t, 3), length, n] for t, length, n in res.trace],
+        "trace": _trace(res.trace),
         "extra": res.extra,
     }
-    sol = res.solution
-    if sol is None:
+    if res.solution is None:
         return json.dumps({**info, "status": "timeout"}, ensure_ascii=False, default=_json_default)
+    return json.dumps(_pack(inst, res.solution, info, res.trace), ensure_ascii=False, default=_json_default)
 
+
+def _trace(trace) -> list:
+    return [[round(t, 3), length, n] for t, length, n in trace]
+
+
+def _pack(inst, sol, info: dict, trace) -> dict:
+    """화면에 보낼 결과(검사, 배치 좌표 포함). 끝난 결과와 중간의 최선 배치(snap)가 같은 형식을 쓴다."""
     rep = validate(inst, sol)
     by_id = {it.id: it for it in inst.items}
     placed = [
@@ -114,8 +147,8 @@ def run_search(method: str, placer: str, time_limit_s: float, seed: int = 0, pro
     ]
     lb = inst.length_lower_bound
     # 기준선: 탐색이 처음 평가한 순서(면적 큰 순)의 길이. 지금까지의 웹(v2)이 한 번 배치한 결과와 같다
-    baseline = res.trace[0][1] if res.trace else None
-    result = {
+    baseline = trace[0][1] if trace else None
+    return {
         **info,
         "status": "ok",
         "length": sol.length,
@@ -128,7 +161,6 @@ def run_search(method: str, placer: str, time_limit_s: float, seed: int = 0, pro
         "placements": placed,
         "solution": sol.to_dict(),
     }
-    return json.dumps(result, ensure_ascii=False, default=_json_default)
 
 
 def _json_default(o):

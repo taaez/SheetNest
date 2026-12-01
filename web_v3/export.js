@@ -87,11 +87,17 @@ export function cutSvg(result, width, unit, scale = 1) {
   const W = width * scale;
   const L = result.length * scale;
   const u = unit || "";
-  const sw = num(Math.max(L, W) * 0.0005);
+  // 단위가 없는 도면(벤치마크)은 실제 크기를 알 수 없다. 그대로 쓰면 도면 값(예: 65 × 40)이 픽셀이 되어
+  // 열었을 때 아주 작고 선(0.03픽셀)이 보이지 않으므로, 긴 변을 1000픽셀로 맞추고 선을 1.5픽셀로 그린다.
+  const big = Math.max(L, W);
+  const view = u ? 1 : 1000 / big;
+  const sw = num(u ? big * 0.0005 : 1.5 / view);
+  const size = (v) => (u ? `${num(v)}${u}` : num(v * view));
   const out = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${num(L)}${u}" height="${num(W)}${u}" viewBox="0 0 ${num(L)} ${num(W)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size(L)}" height="${size(W)}" viewBox="0 0 ${num(L)} ${num(W)}">`,
     `<!-- SheetNest ${result.method}: length ${num(L)}${u}, utilization ${(result.utilization * 100).toFixed(2)}% -->`,
+    ...(u ? [] : [`<!-- 도면에 단위가 없어 실제 크기가 아닙니다. 실제 원판 폭을 입력하고 받으면 mm 단위 실제 크기로 저장됩니다. -->`]),
     `<rect id="sheet" x="0" y="0" width="${num(L)}" height="${num(W)}" fill="none" stroke="#0000ff" stroke-width="${sw}"/>`,
     `<g id="parts" fill="none" stroke="#ff0000" stroke-width="${sw}">`,
   ];
