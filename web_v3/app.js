@@ -52,6 +52,9 @@ const VERTEX_LIMIT = 10; // 실험 4: 평균 꼭짓점 9.1개 이하인 도면�
 const REC_MANY = { order: "ls", placer: "raster", rule: "many" };
 const REC_COMPLEX = { order: "ga", placer: "raster", rule: "complex" };
 const REC_SIMPLE = { order: "ls", placer: "nfp", rule: "simple" };
+// 안전망: 추천 조합이나 고른 조합이 첫 배치도 끝내지 못하는 경우(예: 오목한 조각이 많은 올린 도면의 NFP)에도
+// 결과가 하나는 남도록, 정렬 규칙 + 래스터(배치 6번, 보통 몇 초 안에 끝남)를 함께 계산한다.
+const SAFETY_KEY = "rules+raster";
 const SEED = 0; // 국소 탐색과 유전 알고리즘의 난수 시드. 같은 도면, 같은 조합이면 같은 순서로 탐색한다
 
 // 그래프 색: 가능 위치 계산마다 색, 배치 순서마다 선 모양
@@ -181,6 +184,7 @@ function onSlotMessage(i, s, m) {
     if (!p) return;
     p.evals = m.evals;
     p.t = m.t;
+    if (m.snap) p.snap = m.snap; // 그때까지의 최선 배치. 멈추거나 작업자를 끝내도 이것을 결과로 쓴다
     if (m.best !== null && (!p.points.length || m.best < p.points[p.points.length - 1][1])) p.points.push([m.t, m.best]);
     scheduleDraw();
   } else if (m.type === "result") {
@@ -203,10 +207,16 @@ function onSlotMessage(i, s, m) {
   }
 }
 
+// 끝나지 않은 조합의 결과: 받아 둔 최선 배치가 있으면 그것을, 없으면 status만 남긴다
+function cutResult(key, why) {
+  const snap = (state.progress[key] || {}).snap;
+  return snap ? { ...snap, key, cut: why } : { key, status: why };
+}
+
 function onHardTimeout(i, key) {
   if (state.results[key] || state.phase !== "computing") return;
   dropSlot(i);
-  finishCombo(key, { key, status: "timeout" });
+  finishCombo(key, cutResult(key, "timeout"));
   pump(i, state.runId);
 }
 
@@ -371,6 +381,7 @@ function syncPicks(rec) {
 }
 
 function resetRun() {
+  state.safety = null;
   state.results = {};
   state.progress = {};
   state.selected = [];
@@ -606,6 +617,9 @@ function startRun(keys, kind) {
   state.limitS = Number(el.timeLimit.value);
   state.limitText = el.timeLimit.selectedOptions[0].textContent;
   resetRun();
+  // 안전망을 맨 앞에 둔다(몇 초 안에 끝나므로 다른 조합의 계산 시간에는 거의 영향이 없다)
+  state.safety = keys.includes(SAFETY_KEY) ? null : SAFETY_KEY;
+  if (state.safety) keys = [SAFETY_KEY, ...keys];
   state.selected = keys;
   state.queue = [...keys];
   state.running = new Set();
@@ -623,10 +637,10 @@ el.stop.addEventListener("click", () => {
   // Python 계산은 중간에 끊을 수 없어서 계산 중인 작업자를 통째로 끝낸다(다음 계산 때 새로 띄운다)
   state.runId++;
   for (let i = 0; i < slots.length; i++) if (slots[i] && slots[i].key) dropSlot(i);
-  for (const k of state.selected) if (!state.results[k]) state.results[k] = { key: k, status: "stopped" };
+  for (const k of state.selected) if (!state.results[k]) state.results[k] = cutResult(k, "stopped");
   state.queue = [];
   onDone();
-  setEngine("멈췄습니다. 끝난 조합의 결과는 그대로 두었으니 바로 다시 계산할 수 있습니다.", "ready");
+  setEngine("멈췄습니다. 끝난 조합은 그대로 두고, 계산 중이던 조합은 멈출 때까지 찾은 가장 짧은 배치를 남겼습니다. 바로 다시 계산할 수 있습니다.", "ready");
 });
 
 function onDone() {
@@ -761,6 +775,9 @@ function renderVerdict() {
   let recText = "";
   const recKey = state.rec && state.rec.key;
   const recR = recKey && state.results[recKey];
+  if (best.key === state.safety && !oks.some((r) => r.key !== state.safety)) {
+    recText = `<p class="v-note">고른 조합이 ${state.limitText} 안에 배치를 하나도 끝내지 못해, 함께 계산한 ${labelOf(state.safety)}의 결과를 보여 드립니다.</p>`;
+  }
   if (state.runKind === "all" && recKey && state.selected.includes(recKey) && many) {
     if (recR && recR.status === "ok" && recR.key !== best.key) {
       recText = `<p class="v-note">추천은 ${labelOf(recKey)}였지만, 이번에는 ${labelOf(best.key)}${josa(placerLabel(partsOf(best.key).placer), "이", "가")} ${(
@@ -789,7 +806,7 @@ function renderChart() {
   const series = keys.map((k) => {
     const r = state.results[k];
     const pts = r && r.trace ? r.trace.map(([t, L]) => [t, L]) : (state.progress[k] || { points: [] }).points;
-    const end = r && r.status && r.status !== "ok" ? (state.progress[k] || {}).t || 0 : r ? state.limitS : (state.progress[k] || {}).t || 0;
+    const end = r && r.status && (r.status !== "ok" || r.cut) ? (state.progress[k] || {}).t || 0 : r ? state.limitS : (state.progress[k] || {}).t || 0;
     return { key: k, pts, end };
   });
   const all = series.flatMap((s) => s.pts.map((p) => p[1]));
@@ -854,7 +871,11 @@ function legendHtml(series) {
 function statusText(key) {
   const r = state.results[key];
   if (!r) return state.running.has(key) ? `계산 중 (${((state.progress[key] || {}).t || 0).toFixed(0)}초)` : state.phase === "computing" ? "차례를 기다리는 중" : "";
-  if (r.status === "ok") return r.valid ? "끝남" : `<span class="badge bad">검사 실패</span>`;
+  if (r.status === "ok" && !r.valid) return `<span class="badge bad">검사 실패</span>`;
+  if (r.status === "ok" && r.cut === "stopped") return "멈춤. 멈출 때까지 찾은 가장 짧은 배치입니다";
+  if (r.status === "ok" && r.cut === "timeout")
+    return "조각 하나를 놓는 데 너무 오래 걸려 계산을 끝냈습니다. 그때까지 찾은 가장 짧은 배치입니다";
+  if (r.status === "ok") return key === state.safety ? "끝남 (결과가 없을 때를 대비해 함께 계산)" : "끝남";
   if (r.status === "timeout") return `<span class="badge bad">시간 초과</span> ${state.limitText} 안에 첫 배치도 끝나지 않았습니다`;
   if (r.status === "stopped") return "멈춤";
   return `<span class="badge bad">오류</span> ${escapeHtml(r.message)}`;
