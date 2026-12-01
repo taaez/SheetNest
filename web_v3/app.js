@@ -2,7 +2,6 @@
 // v2(실무용)는 면적이 큰 조각부터 한 번 배치했다. v3는 정한 시간 동안 배치 순서를 바꿔 가며 가장 짧은 배치를 찾는다.
 // 배치 순서 3종(정렬 규칙, 국소 탐색, 유전 알고리즘) × 가능 위치 계산 3종(삼각법, NFP, 래스터) = 9개 조합(실험 4와 같은 코드).
 import { cutSvg, download, dxf, fmt, partSvg, stripSvg } from "./export.js";
-import { TIMING } from "./timing.js";
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -44,11 +43,15 @@ const GROUP_LABELS = { "실험 인스턴스": "보고서 실험 도면", "기타
 const TO_CM = { mm: 0.1, cm: 1, m: 100, in: 2.54 };
 const UPLOAD_VALUE = "__upload__";
 
-// 추천 규칙 (실험 4와 복제 입력 실험 결과로 정함, web_v3/README.md 참고)
-// 제한 시간 동안 NFP로 NFP_MIN_EVALS번 이상 배치할 수 있을 것으로 예상되면 국소 탐색 + NFP, 아니면 유전 알고리즘 + 래스터.
-const NFP_MIN_EVALS = 50;
-const REC_NFP = { order: "ls", placer: "nfp" };
-const REC_FAST = { order: "ga", placer: "raster" };
+// 추천 규칙 (보고서 4.1.5절, 6.2.7절. web_v3/README.md 참고)
+// 1) 조각이 PIECE_LIMIT개 이상이면 국소 탐색 + 래스터
+// 2) 아니고 조각의 평균 꼭짓점이 VERTEX_LIMIT개 이상이면 유전 알고리즘 + 래스터
+// 3) 그 밖에는 국소 탐색 + NFP
+const PIECE_LIMIT = 300; // 실험 5: shirts 99개에서는 NFP 조합, 396개 이상에서는 래스터 조합이 가장 짧았다
+const VERTEX_LIMIT = 10; // 실험 4: 평균 꼭짓점 9.1개 이하인 도면은 NFP 조합, 20개 이상(swim, gardeyn1)은 래스터 조합이 가장 짧았다
+const REC_MANY = { order: "ls", placer: "raster", rule: "many" };
+const REC_COMPLEX = { order: "ga", placer: "raster", rule: "complex" };
+const REC_SIMPLE = { order: "ls", placer: "nfp", rule: "simple" };
 const SEED = 0; // 국소 탐색과 유전 알고리즘의 난수 시드. 같은 도면, 같은 조합이면 같은 순서로 탐색한다
 
 // 그래프 색: 가능 위치 계산마다 색, 배치 순서마다 선 모양
@@ -478,6 +481,7 @@ function onInstance(data, features) {
   el.summary.innerHTML =
     `<div><b>${s.types}종</b>조각 종류</div>` +
     `<div><b>${s.pieces}개</b>놓을 조각</div>` +
+    `<div><b>${avgVertices().toFixed(1)}개</b>조각의 평균 꼭짓점</div>` +
     `<div><b>${fmt(s.width)}${unit}</b>원판 폭 (도면)</div>` +
     `<div><b>${fmt(s.lower_bound)}${unit}</b>이론상 최소 길이</div>`;
   el.parts.innerHTML = data.items
@@ -530,43 +534,23 @@ for (const input of [el.realWidth, el.realUnit]) {
 // ---------------------------------------------------------------- 계산 전 예상 시간과 추천
 const builtinName = () => (state.instances.find((i) => i.file === (state.source || {}).file) || {}).name;
 
-// 브라우저에서 면적 큰 순으로 한 번 배치하는 데 걸릴 예상 시간(초). 알 수 없으면 undefined, 잰 상한(10분)을 넘겼으면 Infinity
-// 준비된 도면은 실험 3에서 잰 시간(timing.js)에 브라우저 배수를 곱하고, 올린 도면은 조각 수와 모양 복잡도로 어림한다(v2와 같음).
-function expectedSeconds(method) {
-  if (!state.inst || !state.source) return undefined;
-  if (state.source.kind === "builtin") {
-    const row = TIMING.table[builtinName()];
-    if (!row || !(method in row)) return undefined;
-    return row[method] === null ? Infinity : row[method] * TIMING.factor;
-  }
-  const f = state.inst.features;
-  const k = TIMING.model[method];
-  if (!f || !k || !f.S) return undefined;
-  if (k.sOver && f.S >= k.sOver) return Infinity;
-  const s = state.inst.summary;
-  return Math.exp(k.a + k.n * Math.log(s.pieces) + k.s * Math.log(f.S) + k.t * Math.log(s.types)) * TIMING.factor;
-}
-
-function etaText(t) {
-  if (t === undefined) return "알 수 없음";
-  if (t === Infinity) return "10분 이상";
-  if (t < 0.1) return "0.1초 미만";
-  if (t < 60) return `약 ${t < 10 ? Number(t.toPrecision(2)) : Math.round(t)}초`;
-  return `약 ${Math.round(t / 60)}분`;
+// 조각의 평균 꼭짓점 수. 조각 수(수량)로 가중한 평균이다(보고서 표 8과 같은 정의).
+function avgVertices() {
+  const items = (state.inst && state.inst.items) || [];
+  const n = items.reduce((a, it) => a + it.quantity, 0);
+  return n ? items.reduce((a, it) => a + it.quantity * it.polygon.length, 0) / n : 0;
 }
 
 function limitTextOf(sec) {
   return sec < 60 ? `${sec}초` : `${sec / 60}분`;
 }
 
-// 추천: 제한 시간 동안 NFP로 몇 번 배치할 수 있을지로 정한다.
-// 실험 4(도면 7개)와 복제 입력(shirts ×4, ×16)을 브라우저 시간(서버의 1.7배)으로 바꿔 보면,
-// NFP로 50번 이상 배치할 수 있는 경우에는 국소 탐색 + NFP가, 그보다 적은 경우에는 유전 알고리즘 + 래스터가 대체로 가장 짧았다.
+// 추천: 계산 전에 바로 알 수 있는 조각 수와 평균 꼭짓점 수로 정한다(제한 시간과 관계없다).
 function recommend(limitS = Number(el.timeLimit.value)) {
-  const tNfp = expectedSeconds("nfp");
-  const evals = tNfp === undefined ? undefined : tNfp === Infinity ? 0 : limitS / tNfp;
-  const pick = evals !== undefined && evals >= NFP_MIN_EVALS ? REC_NFP : REC_FAST;
-  return { ...pick, key: keyOf(pick.order, pick.placer), tNfp, evals, limitS, limitText: limitTextOf(limitS) };
+  const pieces = state.inst.summary.pieces;
+  const v = avgVertices();
+  const pick = pieces >= PIECE_LIMIT ? REC_MANY : v >= VERTEX_LIMIT ? REC_COMPLEX : REC_SIMPLE;
+  return { ...pick, key: keyOf(pick.order, pick.placer), pieces, vertices: v, limitS, limitText: limitTextOf(limitS) };
 }
 
 function renderRecommend(rec) {
@@ -575,42 +559,26 @@ function renderRecommend(rec) {
     return;
   }
   el.recommend.hidden = false;
-  const times = rec.evals === undefined ? "" : rec.evals >= 1 ? `${rec.limitText} 동안 약 ${Math.round(rec.evals).toLocaleString("ko-KR")}번` : "";
+  const v = rec.vertices.toFixed(1);
   let why = "";
-  if (rec.tNfp === undefined) {
-    why = "이 도면은 NFP로 배치하는 데 걸릴 시간을 미리 알 수 없어서, 어느 도면에서나 빠르게 도는 유전 알고리즘 + 래스터를 추천합니다.";
-  } else if (rec.placer === "nfp") {
+  if (rec.rule === "many") {
     why =
-      `NFP로 한 번 배치하는 데 ${etaText(rec.tNfp)} 걸릴 것으로 예상되어 ${times} 순서를 바꿔 볼 수 있습니다. ` +
-      `이렇게 NFP로 여러 번 배치할 수 있을 때는 정밀한 NFP로 순서를 조금씩 고치는 국소 탐색이 대체로 가장 짧았습니다.`;
-  } else if (rec.tNfp === Infinity) {
+      `조각이 ${rec.pieces.toLocaleString("ko-KR")}개로 ${PIECE_LIMIT}개 이상입니다. 조각이 많으면 NFP의 한 번 배치 시간이 가장 빨리 늘어 순서를 몇 번 바꿔 보지 못합니다. ` +
+      `한 번 배치가 빠른 래스터로 순서를 조금씩 고치는 국소 탐색 + 래스터가 가장 짧았습니다.`;
+  } else if (rec.rule === "complex") {
     why =
-      `NFP로는 한 번 배치하는 데도 10분 넘게 걸릴 것으로 예상됩니다. ` +
-      `그래서 한 번 배치가 빠른 래스터로 순서를 많이 바꿔 보는 유전 알고리즘 + 래스터를 추천합니다.`;
+      `조각의 평균 꼭짓점이 ${v}개로 ${VERTEX_LIMIT}개 이상입니다. 꼭짓점이 많으면 NFP의 한 번 배치가 느려집니다. ` +
+      `한 번 배치가 빠른 래스터로 순서를 많이 바꿔 보는 유전 알고리즘 + 래스터가 가장 짧았습니다.`;
   } else {
     why =
-      `NFP로 한 번 배치하는 데 ${etaText(rec.tNfp)} 걸릴 것으로 예상되어 ${times ? `${times}밖에` : "몇 번밖에"} 배치하지 못합니다. ` +
-      `이럴 때는 한 번 배치가 빠른 래스터로 순서를 많이 바꿔 보는 유전 알고리즘 + 래스터가 대체로 더 짧았습니다.`;
+      `조각이 ${rec.pieces.toLocaleString("ko-KR")}개이고 평균 꼭짓점이 ${v}개로 모양이 단순합니다. ` +
+      `NFP로도 순서를 충분히 바꿔 볼 수 있어, 위치가 정확한 NFP로 순서를 조금씩 고치는 국소 탐색 + NFP가 가장 짧았습니다.`;
   }
-  // 시간을 늘리면 추천이 바뀌는지
-  let more = "";
-  for (const o of [...el.timeLimit.options]) {
-    const sec = Number(o.value);
-    if (sec <= rec.limitS) continue;
-    const r2 = recommend(sec);
-    if (r2.key !== rec.key) {
-      more = ` 제한 시간을 ${o.textContent}으로 늘리면 ${labelOf(r2.key)}${josa(placerLabel(r2.placer), "을", "를")} 추천합니다.`;
-      break;
-    }
-  }
-  const src =
-    (state.source || {}).kind === "builtin"
-      ? "예상 시간은 이 도면을 미리 재어 둔 값으로 계산했습니다."
-      : "예상 시간은 조각 수와 모양 복잡도로 어림한 값이라 실제와 2~3배 다를 수 있습니다.";
   el.recommend.innerHTML =
     `<p class="r-head"><span>추천</span>${labelOf(rec.key)}</p>` +
-    `<p>${why}${more}</p>` +
-    `<p class="r-src">${src} 추천 기준은 보고서의 실험 4에서 정했고, 27가지 경우 중 16가지에서 가장 짧은 조합을 맞혔으며 나머지도 가장 짧은 조합과 평균 0.35% 차이였습니다.</p>`;
+    `<p>${why}</p>` +
+    `<p class="r-src">추천 기준(조각 ${PIECE_LIMIT}개, 평균 꼭짓점 ${VERTEX_LIMIT}개)은 보고서의 실험 4(선정 도면 7개)와 실험 5(조각 수를 늘린 shirts)에서 정했습니다. ` +
+    `조각 수 기준은 shirts 한 도면에서 정한 값이라 다른 도면에서는 달라질 수 있습니다.</p>`;
 }
 
 function josa(word, withFinal, withoutFinal) {

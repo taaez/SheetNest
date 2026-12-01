@@ -42,8 +42,8 @@
 
 - 실무용 화면은 제한 시간(없음, 1초, 10초, 1분, 10분)을 고르면 그 안에 끝날 방법 중 길이가 가장 짧을 방법을 추천한다.
   추천과 실제 결과가 다르면 그대로 알려 준다. 자세한 내용은 [web_v2/README.md](web_v2/README.md).
-- v3는 실험 4와 같은 탐색 코드(`algorithms/search/`)를 브라우저에서 돌린다. 추천은 제한 시간 동안 NFP로 50번 이상 배치할 수 있을 것으로
-  예상되면 국소 탐색 + NFP, 아니면 유전 알고리즘 + 래스터다. 자세한 내용은 [web_v3/README.md](web_v3/README.md).
+- v3는 실험 4와 같은 탐색 코드(`algorithms/search/`)를 브라우저에서 돌린다. 추천은 조각이 300개 이상이면 국소 탐색 + 래스터,
+  아니고 평균 꼭짓점이 10개 이상이면 유전 알고리즘 + 래스터, 그 밖에는 국소 탐색 + NFP다. 자세한 내용은 [web_v3/README.md](web_v3/README.md).
 - v2와 비교용 화면은 면적 큰 순으로 한 번 배치하며 가능 위치 계산 방법만 고른다.
 - main에 합쳐질 때마다 GitHub Actions가 자동으로 다시 배포한다.
 - 로컬에서 확인하려면 `python tools/build_web.py --serve`를 실행하고 http://localhost:8000/v3/, http://localhost:8000/v2/, http://localhost:8000/ 을 연다.
