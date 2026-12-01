@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SheetNest 원판 절단 배치 (순서 탐색)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>SheetNest</h1>
+    <div class="flow" role="list" aria-label="사용 순서">
+      <div class="step" role="listitem"><b>도면 고르기</b><span>준비된 도면이나 내 파일</span></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="step" role="listitem"><b>계산하기</b><span>정한 시간 동안 순서를 바꿔 가며</span></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="step" role="listitem"><b>결과 보기</b><span>가장 짧은 배치와 절단 파일</span></div>
+    </div>
+    <p id="engine" class="engine" role="status" aria-live="polite">계산 준비 중입니다. 처음 열 때는 조금 걸립니다.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="setup" aria-label="실행 준비">
+    <div class="panel">
+      <h2>1. 도면 고르기</h2>
+      <label class="field">
+        <span>준비된 도면</span>
+        <select id="instance" disabled></select>
+      </label>
+      <p id="instance-note" class="hint"></p>
+
+      <div id="summary" class="summary" hidden></div>
+      <div id="parts" class="parts" aria-label="조각 모양"></div>
+
+      <div class="real">
+        <label class="field" for="real-width">
+          <span>실제 원판 폭 (선택)</span>
+        </label>
+        <div class="real-row">
+          <input id="real-width" type="number" min="0" step="any" placeholder="예: 150" aria-describedby="real-hint">
+          <select id="real-unit" aria-label="실제 원판 폭 단위">
+            <option value="mm">mm</option>
+            <option value="cm" selected>cm</option>
+            <option value="m">m</option>
+            <option value="in">in</option>
+          </select>
+        </div>
+        <p id="real-hint" class="hint">적어 두면 필요한 길이를 m 단위로 알려 드리고, 내려받는 도면도 실제 크기(mm)로 만들어 드립니다. 안 적어도 괜찮습니다.</p>
+      </div>
+
+      <details id="upload">
+        <summary>내 도면 올리기</summary>
+        <label class="field">
+          <span>파일 (JSON, DXF, SVG)</span>
+          <input id="file" type="file" accept=".json,.dxf,.svg,.xml">
+        </label>
+        <div class="row">
+          <label class="field">
+            <span>원판 폭 (도면 단위)</span>
+            <input id="opt-width" type="number" min="0" step="any" placeholder="도면에서 자동으로 찾기">
+          </label>
+          <label class="field">
+            <span>돌려 놓기 허용</span>
+            <select id="opt-rot">
+              <option value="0,90,180,270">0, 90, 180, 270도</option>
+              <option value="0,180">0, 180도</option>
+              <option value="0">돌리지 않음</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>SVG 단위</span>
+            <select id="opt-unit">
+              <option>mm</option><option>cm</option><option>in</option><option>px</option>
+            </select>
+          </label>
+        </div>
+        <button id="upload-go" type="button" class="quiet" disabled>이 파일 불러오기</button>
+        <p class="hint">원판 폭을 비워 두면 도면 안의 원판 사각형(DXF는 SHEET 레이어, SVG는 id가 sheet인 사각형)에서 찾습니다.
+          DXF나 SVG를 처음 올릴 때는 도면 읽기 도구를 내려받느라 몇 초 더 걸립니다.</p>
+      </details>
+    </div>
+
+    <div class="panel">
+      <h2>2. 계산하기</h2>
+      <div class="limit-row">
+        <label for="time-limit">제한 시간</label>
+        <select id="time-limit">
+          <option value="10">10초</option>
+          <option value="60" selected>1분</option>
+          <option value="300">5분</option>
+        </select>
+      </div>
+      <p class="hint">정한 시간 동안 조각을 놓는 순서를 바꿔 가며 계속 배치해 보고, 그동안 찾은 가장 짧은 배치를 보여 드립니다.</p>
+      <div id="recommend" class="recommend" role="status" aria-live="polite" hidden></div>
+      <div class="actions">
+        <button id="run-rec" type="button" class="primary" disabled>추천 조합으로 계산</button>
+        <button id="stop" type="button" class="quiet stop" hidden>멈추기</button>
+      </div>
+      <p class="field-label compare-label">다른 조합과 비교하고 싶으면 골라서 함께 계산합니다</p>
+      <div id="grid" class="combo-grid"></div>
+      <div class="pick-row">
+        <button id="pick-rec" type="button" class="quiet small">추천만</button>
+        <button id="pick-all" type="button" class="quiet small">9개 모두</button>
+        <span id="pick-note" class="hint"></span>
+      </div>
+      <div class="actions">
+        <button id="run" type="button" class="quiet wide" disabled>고른 조합 계산해 비교</button>
+      </div>
+      <p id="run-note" class="hint">계산은 서버 없이 이 브라우저 안에서 합니다. 같은 조합이라도 컴퓨터가 빠를수록 정한 시간 안에 더 많이 배치해 보므로 결과가 조금 더 짧아질 수 있습니다.</p>
+    </div>
+  </section>
+
+  <section id="results" class="results" hidden aria-label="결과">
+    <h2>3. 결과 보기</h2>
+    <div id="verdict" class="verdict" aria-live="polite"></div>
+
+    <h3 class="sub">계산 진행</h3>
+    <div class="chart-box">
+      <div id="chart" class="chart" role="img" aria-label="경과 시간에 따른 가장 짧은 길이"></div>
+      <div id="chart-legend" class="chart-legend"></div>
+    </div>
+    <p class="hint">선은 시간이 지나며 찾은 가장 짧은 길이입니다. 아래로 내려갈수록 원판을 덜 씁니다. 처음 점은 면적이 큰 조각부터 한 번 놓은 길이(이전 화면의 계산)입니다.</p>
+    <h3 class="sub">조합 비교</h3>
+    <div class="table-wrap">
+      <table id="table">
+        <thead>
+          <tr id="thead-row"></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="play">
+      <h3 class="sub">배치 그림</h3>
+      <div class="scrub">
+        <button id="play" type="button" class="quiet">놓는 순서 재생</button>
+        <input id="step" type="range" min="0" max="0" value="0" aria-label="놓은 조각 수">
+        <output id="step-out"></output>
+      </div>
+      <p class="hint">조합마다 찾은 가장 짧은 배치입니다. 그림은 짧은 순으로 놓았고 모두 같은 축척이라, 오른쪽 끝이 짧을수록 원판을 덜 쓴 것입니다.</p>
+    </div>
+    <div id="strips" class="strips"></div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>동국대학교 알고리즘 4조가 만들었습니다. 코드와 실험 데이터는
+    <a href="https://github.com/taaez/SheetNest">github.com/taaez/SheetNest</a>에 있습니다.
+    순서를 바꾸지 않고 한 번만 배치하는 <a href="../v2/">이전 실무용 화면</a>과 <a href="../">알고리즘 비교 화면</a>도 그대로 열 수 있습니다.</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
