@@ -1,8 +1,8 @@
-"""실험 4 결과 분석. tools/exp4_search.py가 만든 CSV와 수렴 기록을 읽어 표와 요약을 만든다.
+"""실험 4와 실험 5의 결과 분석. tools/exp4_search.py가 만든 CSV와 수렴 기록을 읽어 표와 요약을 만든다.
 
 python tools/exp4_analyze.py                                  # results/exp4_search.csv
 python tools/exp4_analyze.py results/exp4_search.csv -o results/exp4
-python tools/exp4_analyze.py results/exp4_mult_search.csv          # 복제 실험 → results/exp4_mult_*
+python tools/exp4_analyze.py results/exp5_search.csv          # 실험 5 → results/exp5_*
 
 출력 (-o 접두어, 기본 results/exp4)
   _summary.md   보고서용 요약: 시점별 9개 조합 표, 요인별 분석, 순위, 상위 2개와 하위 2개, 시간 초과
@@ -140,7 +140,7 @@ def ranks(agg, insts, t):
 def summary(agg, insts, cps, rows, path: Path):
     L = []
     seeds = sorted({int(r["seed"]) for r in rows})
-    L.append("# 실험 4 결과 요약\n")
+    L.append("# 제한 시간 안의 9개 조합 비교 요약\n")
     L.append(f"- 인스턴스 {len(insts)}개: {', '.join(insts)}")
     L.append(f"- 기록 시점: {', '.join(fmt_t(t) for t in cps)}. 시드 {seeds} (정렬 규칙은 무작위가 없어 시드 0만)")
     L.append(f"- 실행 {len(rows)}개, 검증 실패 {sum(r['valid'] == 'False' for r in rows)}개")
@@ -342,7 +342,7 @@ def main():
     args = ap.parse_args()
     rows, cps = load(args.csv)
     agg, insts = aggregate(rows, cps)
-    stem = args.csv.stem.replace("_search", "")  # exp4_search.csv → exp4, exp4_mult_search.csv → exp4_mult
+    stem = args.csv.stem.replace("_search", "")  # exp4_search.csv → exp4, exp5_search.csv → exp5
     prefix = args.out or args.csv.with_name(stem)
     prefix.parent.mkdir(parents=True, exist_ok=True)
     write_table(agg, insts, cps, prefix.with_name(prefix.name + "_table.csv"))

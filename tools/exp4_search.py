@@ -1,10 +1,10 @@
-"""실험 4. 배치 순서 3종 × 가능 위치 계산 3종 = 9개 조합, 제한 시간 T 안의 최소 길이.
+"""실험 4와 실험 5. 배치 순서 3종 × 가능 위치 계산 3종 = 9개 조합, 제한 시간 T 안의 최소 길이.
 
 python tools/exp4_search.py                                   # 선정 7개, 9개 조합, 시드 0 1 2, 최대 600초
 python tools/exp4_search.py --jobs 2                          # 작업 2개 동시 (서버 2코어)
 python tools/exp4_search.py --time-max 300 --checkpoints 60 300
 python tools/exp4_search.py --instances fu jakobs1 --methods ls ga --placers raster --time-max 20 --checkpoints 10 20
-python tools/exp4_search.py --instances shirts --mult 1 4 16 -o results/exp4_mult_search.csv   # 복제 실험
+python tools/exp4_search.py --instances shirts --mult 1 4 16 -o results/exp5_search.csv   # 실험 5
 
 한 번 실행(최대 시간 --time-max)하면서 --checkpoints 시점마다 그때까지의 최선 길이를 읽는다.
 탐색은 제한 시간에 따라 동작이 바뀌지 않으므로, t초 시점 값은 제한 시간 t로 따로 돌린 결과와 같다
@@ -20,7 +20,7 @@ python tools/exp4_search.py --instances shirts --mult 1 4 16 -o results/exp4_mul
   evals, cache_hits   : 실제 배치 횟수, 캐시로 건너뛴 횟수
   extra               : 방법별 정보 (재시작, 세대 수, 고른 규칙 등)
 정렬 규칙은 무작위가 없으므로 시드 0 하나만 돌린다.
---mult로 부품 수량을 배수만큼 늘린 입력도 돌릴 수 있다(실험 2와 같은 복제 방식). 배수가 1보다 크면
+--mult로 부품 수량을 배수만큼 늘린 입력도 돌릴 수 있다(실험 5). 배수가 1보다 크면
 instance 열은 "shirts_x4"처럼 적고, pieces 열이 늘어난 부품 수다.
 """
 
@@ -133,7 +133,7 @@ def main():
     ap.add_argument("--methods", nargs="*", default=list(METHODS), choices=list(METHODS))
     ap.add_argument("--placers", nargs="*", default=list(algorithms.COMPARED), choices=algorithms.COMPARED)
     ap.add_argument("--seeds", nargs="*", type=int, default=[0, 1, 2])
-    ap.add_argument("--mult", nargs="*", type=int, default=[1], help="부품 수량 배수 (복제 실험, 예: 1 4 16)")
+    ap.add_argument("--mult", nargs="*", type=int, default=[1], help="부품 수량 배수 (실험 5, 예: 1 4 16)")
     ap.add_argument("--time-max", type=float, default=600.0, help="한 실행의 제한 시간(초), 초기해 포함")
     ap.add_argument("--checkpoints", nargs="*", type=float, default=[60, 300, 600], help="기록할 제한 시간 T(초)")
     ap.add_argument("--rows", type=int, default=200)

@@ -1,0 +1,4 @@
+# 2026-12-01 12:38:15
+# Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39 / Intel(R) Xeon(R) Processor @ 2.10GHz / Python 3.13.18 / cpu 2 / jobs 2
+# time_max 600s, checkpoints [60, 300, 600], seeds [0, 1, 2], rows 200, mult [1, 4, 16]
+# 작업 63개 (이미 끝난 0개 제외), 예상 약 4.5시간

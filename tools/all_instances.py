@@ -1,17 +1,17 @@
-"""실험 3. 실제 인스턴스 전체 (experiments/README.md의 실험 규칙).
+"""벤치마크 23개 전체에서 가능 위치 계산 세 방법을 한 번씩 배치해 비교한다 (보고서의 실험 1~5에는 넣지 않은 추가 측정).
 
-python tools/exp3_instances.py                 # 23개 전부, 실행 한 번에 10분 제한
-python tools/exp3_instances.py --jobs 2        # 두 개씩 동시에 (코어가 2개 이상일 때)
-python tools/exp3_instances.py --only fu swim  # 일부만
-python tools/exp3_instances.py --summary       # 이미 잰 CSV로 요약만 다시 만든다
+python tools/all_instances.py                 # 23개 전부, 실행 한 번에 10분 제한
+python tools/all_instances.py --jobs 2        # 두 개씩 동시에 (코어가 2개 이상일 때)
+python tools/all_instances.py --only fu swim  # 일부만
+python tools/all_instances.py --summary       # 이미 잰 CSV로 요약만 다시 만든다
 
 인스턴스마다 세 방법을 rows 200으로 돌린다. 실행 하나는 별도 프로세스에서 돌리고 제한 시간을 넘기면 끝낸다(시간 초과).
 중간에 끊겨도 다시 실행하면 CSV에 이미 있는 줄은 건너뛴다.
 
 출력
-  results/exp3_instances.csv   한 줄에 인스턴스, 방법 하나. status는 ok 또는 timeout
-  results/exp3_recommend.csv   제한 시간 T(1초, 10초, 1분, 10분, 없음)별 추천 방법: T 안에 끝난 방법 중 사용 길이가 가장 짧은 방법
-  results/exp3_summary.md      NFP가 가장 짧은 비율, 순서 규칙(NFP, 삼각법, 래스터)의 적중, 특징과 시간의 순위 상관
+  results/all_instances.csv   한 줄에 인스턴스, 방법 하나. status는 ok 또는 timeout
+  results/all_instances_recommend.csv   제한 시간 T(1초, 10초, 1분, 10분, 없음)별 추천 방법: T 안에 끝난 방법 중 사용 길이가 가장 짧은 방법
+  results/all_instances_summary.md      NFP가 가장 짧은 비율, 순서 규칙(NFP, 삼각법, 래스터)의 적중, 특징과 시간의 순위 상관
 시간은 위치 계산 전체(B, time_place_ms)이고 10초 미만이면 5회 평균과 표준편차, 10초 이상이면 1회다.
 """
 
@@ -161,7 +161,7 @@ def summarize(rows: list[dict], out_dir: Path, env: str) -> None:
                 hit[label][1] += same
                 hit[label][2] = max(hit[label][2], (float(guess["length"]) / float(b["length"]) - 1) * 100)
         rec_rows.append(row)
-    with (out_dir / "exp3_recommend.csv").open("w", newline="", encoding="utf-8") as f:
+    with (out_dir / "all_instances_recommend.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["instance", "metric", *[t for t, _ in T_LIST]])
         w.writeheader()
         w.writerows(rec_rows)
@@ -175,7 +175,7 @@ def summarize(rows: list[dict], out_dir: Path, env: str) -> None:
     )
     others = ", ".join(f"{n}({LABEL[winner[n]]})" for n in full if n not in nfp_best)
     lines = [
-        "# 실험 3 요약",
+        "# 벤치마크 전체 요약",
         "",
         f"- 환경: {env}",
         f"- 인스턴스 {len(names)}개, 방법 3개, rows 200, 실행 한 번에 {LIMIT_S / 60:.0f}분 제한",
@@ -230,9 +230,9 @@ def summarize(rows: list[dict], out_dir: Path, env: str) -> None:
         lens = [r["length"] if r and r["status"] == "ok" else "" for r in rs]
         times = [fmt_t(r) if r else "" for r in rs]
         lines.append(f"| {n} | {any_row['pieces']} | {any_row['metric']} | " + " | ".join(lens + times) + " |")
-    (out_dir / "exp3_summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out_dir / "all_instances_summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines[:8]))
-    print(f"saved {out_dir / 'exp3_recommend.csv'}, {out_dir / 'exp3_summary.md'}")
+    print(f"saved {out_dir / 'all_instances_recommend.csv'}, {out_dir / 'all_instances_summary.md'}")
 
 
 def main():
@@ -243,7 +243,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=1, help="동시에 돌릴 실행 수")
     ap.add_argument("--summary", action="store_true", help="측정 없이 요약만 다시 만든다")
     ap.add_argument("--child", nargs=2, metavar=("INSTANCE", "METHOD"), help=argparse.SUPPRESS)
-    ap.add_argument("-o", "--output", type=Path, default=ROOT / "results/exp3_instances.csv")
+    ap.add_argument("-o", "--output", type=Path, default=ROOT / "results/all_instances.csv")
     args = ap.parse_args()
     if args.child:
         return child(args.child[0], args.child[1], args.rows)
