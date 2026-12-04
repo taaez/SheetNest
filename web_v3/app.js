@@ -17,6 +17,8 @@ const el = {
   parts: $("parts"),
   realWidth: $("real-width"),
   realUnit: $("real-unit"),
+  copies: $("copies"),
+  copiesHint: $("copies-hint"),
   timeLimit: $("time-limit"),
   recommend: $("recommend"),
   runRec: $("run-rec"),
@@ -41,6 +43,7 @@ const el = {
 const READY_TEXT = "";
 const GROUP_LABELS = { "실험 인스턴스": "보고서 실험 도면", "기타 벤치마크": "그 밖의 공개 도면" };
 const TO_CM = { mm: 0.1, cm: 1, m: 100, in: 2.54 };
+const MAX_PIECES = 2000; // 세트 수를 늘릴 때의 조각 수 한도 (실험 5에서 1,584개까지 쟀다)
 const UPLOAD_VALUE = "__upload__";
 
 // 추천 규칙 (보고서 5.1.4절, 6.2.7절. web_v3/README.md 참고)
@@ -65,7 +68,9 @@ const state = {
   phase: "init", // init, loading, idle, computing
   combos: { orders: [], placers: [] },
   instances: [],
-  inst: null,
+  base: null, // 읽은 도면 그대로(1세트)
+  copies: 1,
+  inst: null, // 세트 수를 곱한 도면. 화면과 계산은 이것을 쓴다
   source: null,
   pendingSource: null,
   uploadSource: null,
@@ -122,10 +127,10 @@ function onMessage(ev) {
   else if (m.type === "instance") onInstance(m.data, m.features);
   else if (m.type === "instanceJson") {
     if (m.purpose === "run") {
-      state.instText = m.text;
+      state.instText = scaleText(m.text);
       const waiting = instTextWaiters;
       instTextWaiters = [];
-      for (const f of waiting) f(m.text);
+      for (const f of waiting) f(state.instText);
     } else download(`${state.inst.summary.name}_instance.json`, m.text, "application/json");
   } else if (m.type === "error") onError(m);
 }
@@ -280,6 +285,7 @@ function setUi() {
   el.stop.hidden = !computing;
   el.instance.disabled = !idle;
   el.timeLimit.disabled = !idle;
+  el.copies.disabled = !idle;
   el.uploadGo.disabled = !idle || !el.file.files.length;
   for (const c of el.grid.querySelectorAll("input")) c.disabled = !idle;
 }
@@ -467,9 +473,12 @@ el.uploadGo.addEventListener("click", async () => {
 });
 
 function onInstance(data, features) {
-  state.inst = data;
-  state.inst.features = features || null;
-  state.instText = null;
+  data.features = features || null;
+  state.base = data;
+  state.copies = 1;
+  el.copies.value = "1";
+  el.copies.max = String(maxCopies());
+  scaleInst();
   if (state.restoring) {
     // 멈춘 뒤 새 실행 환경에 같은 도면을 다시 넣은 경우: 끝난 결과는 그대로 둔다
     state.restoring = false;
@@ -487,17 +496,7 @@ function onInstance(data, features) {
   el.results.hidden = true;
   setEngine(READY_TEXT, "ready");
   const s = data.summary;
-  const unit = s.unit ? ` ${s.unit}` : "";
-  el.summary.hidden = false;
-  el.summary.innerHTML =
-    `<div><b>${s.types}종</b>조각 종류</div>` +
-    `<div><b>${s.pieces}개</b>놓을 조각</div>` +
-    `<div><b>${avgVertices().toFixed(1)}개</b>조각의 평균 꼭짓점</div>` +
-    `<div><b>${fmt(s.width)}${unit}</b>원판 폭 (도면)</div>` +
-    `<div><b>${fmt(s.lower_bound)}${unit}</b>이론상 최소 길이</div>`;
-  el.parts.innerHTML = data.items
-    .map((it) => `<figure>${partSvg(it)}<figcaption>${it.quantity}개</figcaption></figure>`)
-    .join("");
+  renderInst();
   // 도면에 단위가 있으면(예: SVG mm) 실제 폭 칸을 도면 값으로 채운다. 사용자가 직접 적은 값은 건드리지 않는다.
   if (s.unit && TO_CM[s.unit]) {
     if (!el.realWidth.value || state.autoReal) {
@@ -511,6 +510,65 @@ function onInstance(data, features) {
   }
   state.phase = "idle";
   setUi();
+}
+
+// ---------------------------------------------------------------- 세트 수
+// 모든 조각의 수량에 세트 수를 곱한다. 실험 5에서 부품 수를 늘린 방식과 같다.
+const maxCopies = () => Math.max(1, Math.floor(MAX_PIECES / state.base.summary.pieces));
+const copyName = (name) => (state.copies > 1 ? `${name}_x${state.copies}` : name);
+
+function scaleInst() {
+  const n = state.copies;
+  const s = state.base.summary;
+  state.inst = {
+    ...state.base,
+    summary: { ...s, name: copyName(s.name), pieces: s.pieces * n, total_area: s.total_area * n, lower_bound: s.lower_bound * n },
+    items: state.base.items.map((it) => ({ ...it, quantity: it.quantity * n })),
+  };
+  state.instText = null;
+}
+
+function scaleText(text) {
+  if (state.copies === 1) return text;
+  const d = JSON.parse(text);
+  d.name = copyName(d.name);
+  for (const it of d.items) it.quantity *= state.copies;
+  return JSON.stringify(d);
+}
+
+el.copies.addEventListener("input", () => {
+  if (state.phase !== "idle" || !state.base) return;
+  const n = Math.min(maxCopies(), Math.max(1, Math.floor(Number(el.copies.value)) || 1));
+  if (n === state.copies) return;
+  stopPlay();
+  state.copies = n;
+  scaleInst();
+  resetRun();
+  el.results.hidden = true;
+  renderInst();
+  setUi();
+});
+// 범위를 벗어난 값은 칸을 벗어날 때 실제로 쓰는 값으로 고쳐 보여 준다
+el.copies.addEventListener("change", () => {
+  el.copies.value = String(state.copies);
+});
+
+function renderInst() {
+  const s = state.inst.summary;
+  const unit = s.unit ? ` ${s.unit}` : "";
+  el.summary.hidden = false;
+  el.summary.innerHTML =
+    `<div><b>${s.types}종</b>조각 종류</div>` +
+    `<div><b>${s.pieces}개</b>놓을 조각</div>` +
+    `<div><b>${avgVertices().toFixed(1)}개</b>조각의 평균 꼭짓점</div>` +
+    `<div><b>${fmt(s.width)}${unit}</b>원판 폭 (도면)</div>` +
+    `<div><b>${fmt(s.lower_bound)}${unit}</b>이론상 최소 길이</div>`;
+  el.parts.innerHTML = state.inst.items
+    .map((it) => `<figure>${partSvg(it)}<figcaption>${it.quantity}개</figcaption></figure>`)
+    .join("");
+  const one = state.base.summary.pieces.toLocaleString("ko-KR");
+  el.copiesHint.textContent =
+    `한 세트는 조각 ${one}개입니다. 같은 제품을 여러 개 만들 때 늘리면 되고, 이 도면은 ${maxCopies()}세트까지 됩니다.`;
 }
 
 // 도면 1단위가 실제로 몇 cm인지. 실제 폭을 적지 않았으면 null.

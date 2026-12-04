@@ -38,6 +38,16 @@
       <div id="parts" class="parts" aria-label="조각 모양"></div>
 
       <div class="real">
+        <label class="field" for="copies">
+          <span>만들 세트 수</span>
+        </label>
+        <div class="real-row">
+          <input id="copies" type="number" min="1" step="1" value="1" aria-describedby="copies-hint">
+        </div>
+        <p id="copies-hint" class="hint"></p>
+      </div>
+
+      <div class="real">
         <label class="field" for="real-width">
           <span>실제 원판 폭 (선택)</span>
         </label>
