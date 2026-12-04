@@ -1,4 +1,4 @@
-"""웹 연결 모듈(web/bridge.py)과 사이트 빌드(tools/build_web.py) 검사.
+"""웹 연결 모듈(web_v3/bridge.py)과 사이트 빌드(tools/build_web.py) 검사.
 
 브라우저에서는 같은 코드가 Pyodide로 돌기 때문에, 여기서 통과하면 웹에서도 같은 값을 낸다.
 방법이 아직 미구현이면 not_implemented가 나오는 것까지를 정상으로 본다.
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "web"))
+sys.path.insert(0, str(ROOT / "web_v3"))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import bridge  # noqa: E402
@@ -95,30 +95,24 @@ def test_upload_errors_are_readable(tmp_path):
 
 
 def test_build_site(tmp_path):
+    """웹 화면은 site/v3/에 들어가고, site/의 첫 화면은 v3/로 보낸다."""
     site = tmp_path / "site"
     build_web.build(site)
+    assert "url=v3/" in (site / "index.html").read_text(encoding="utf-8")
+    v3 = site / build_web.V3
     for name in build_web.STATIC:
-        assert (site / name).exists(), name
-    names = zipfile.ZipFile(site / "py.zip").namelist()
-    for need in ("bridge.py", "nesting/runner.py", "algorithms/__init__.py", "algorithms/trig/decoder.py"):
+        assert (v3 / name).read_bytes() == (ROOT / "web_v3" / name).read_bytes(), name
+    names = zipfile.ZipFile(v3 / "py.zip").namelist()
+    for need in (
+        "bridge.py",
+        "search_bridge.py",
+        "nesting/runner.py",
+        "algorithms/__init__.py",
+        "algorithms/trig/decoder.py",
+        "algorithms/search/genetic.py",
+    ):
         assert need in names
-    idx = json.loads((site / "data/index.json").read_text(encoding="utf-8"))
+    idx = json.loads((v3 / "data/index.json").read_text(encoding="utf-8"))
     exp = [e for e in idx if e["group"] == "실험 인스턴스"]
     assert [e["name"] for e in exp] == ["fu", "jakobs1", "shapes0", "shirts", "trousers", "swim", "gardeyn1"]
-    assert all((site / e["file"]).exists() for e in idx)
-
-
-def test_build_site_v2(tmp_path):
-    """실무용 화면은 site/v2/에 따로 들어가고, 기존 화면(site/)은 web/ 그대로 남는다."""
-    site = tmp_path / "site"
-    build_web.build(site)
-    v2 = site / build_web.V2
-    for name in build_web.V2_STATIC:
-        assert (v2 / name).read_bytes() == (ROOT / "web_v2" / name).read_bytes(), name
-    for name in build_web.STATIC:
-        assert (site / name).read_bytes() == (ROOT / "web" / name).read_bytes(), name
-    assert not (site / "timing.js").exists()  # 기존 화면에는 새 파일을 넣지 않는다
-    assert (v2 / "py.zip").read_bytes() == (site / "py.zip").read_bytes()
-    idx = json.loads((v2 / "data/index.json").read_text(encoding="utf-8"))
-    assert idx == json.loads((site / "data/index.json").read_text(encoding="utf-8"))
-    assert all((v2 / e["file"]).exists() for e in idx)
+    assert all((v3 / e["file"]).exists() for e in idx)

@@ -43,7 +43,7 @@ const GROUP_LABELS = { "실험 인스턴스": "보고서 실험 도면", "기타
 const TO_CM = { mm: 0.1, cm: 1, m: 100, in: 2.54 };
 const UPLOAD_VALUE = "__upload__";
 
-// 추천 규칙 (보고서 4.1.5절, 6.2.7절. web_v3/README.md 참고)
+// 추천 규칙 (보고서 5.1.4절, 6.2.7절. web_v3/README.md 참고)
 // 1) 조각이 PIECE_LIMIT개 이상이면 국소 탐색 + 래스터
 // 2) 아니고 조각의 평균 꼭짓점이 VERTEX_LIMIT개 이상이면 유전 알고리즘 + 래스터
 // 3) 그 밖에는 유전 알고리즘 + NFP

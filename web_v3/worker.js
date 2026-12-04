@@ -1,6 +1,6 @@
 // SheetNest 웹 작업자(Web Worker), 화면 v3.
 // 브라우저 안에서 Python(Pyodide)을 띄우고 팀 코드(py.zip)를 그대로 실행한다.
-// 도면 읽기는 web/bridge.py, 제한 시간 안의 순서 탐색은 search_bridge.py(이 폴더)가 맡는다.
+// 도면 읽기는 bridge.py, 제한 시간 안의 순서 탐색은 search_bridge.py(이 폴더)가 맡는다.
 
 const DEFAULT_PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/";
 const UPLOAD_DIR = "/tmp/sheetnest_upload";

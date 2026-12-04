@@ -29,7 +29,7 @@ AI 도구(Claude, ChatGPT, Copilot 등)와 함께 작업한다면 이 문서 전
 | ① 삼각법 | `algorithms/trig/` | **완료**, 7개 모두 제약 만족 |
 | ② NFP | `algorithms/nfp/` | **완료**, 7개 모두 제약 만족 |
 | ③ 래스터 | `algorithms/raster/__init__.py` | **완료**, 7개 모두 제약 만족 |
-| 웹 | `web/`, `web_v2/` | 배포 중, 제한 시간 안 탐색으로 개편 예정 |
+| 웹 | `web_v3/` | 배포 중 |
 | 배치 순서 3종 | `algorithms/search/` | **완료** (11절) |
 | 실험 0~3, 무작위 순서 실험 | `tools/exp1_rows.py` 등 | 측정 완료 |
 | 실험 4 (9개 조합), 복제 입력 | `tools/exp4_search.py` | 서버에서 측정 중 |

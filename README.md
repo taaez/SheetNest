@@ -32,21 +32,16 @@
 ## 웹
 
 설치 없이 브라우저에서 바로 실행된다. 브라우저 안의 Python(Pyodide)이 이 저장소의 `nesting/`, `algorithms/` 코드를 그대로 돌리므로
-두 화면 모두 PC와 결과가 같다.
+PC와 결과가 같다.
 
 | 주소 | 폴더 | 용도 |
 |---|---|---|
 | https://taaez.github.io/SheetNest/v3/ | `web_v3/` | **제한 시간 안 최소 길이.** 10초, 1분, 5분, 10분 동안 배치 순서를 바꿔 가며 가장 짧은 배치를 찾는다. 9개 조합 중 추천 조합을 계산 전에 보여 주고, 다른 조합과 비교할 수 있다 |
-| https://taaez.github.io/SheetNest/v2/ | `web_v2/` | **실무용.** 계산 전에 예상 시간과 추천 방법을 보여 주고, 결과는 가장 짧은 원판 길이와 그 방법을 먼저 보여 준다 |
-| https://taaez.github.io/SheetNest/ | `web/` | 알고리즘 비교용. 세 방법의 길이, 시간, 계산량을 나란히 본다 |
 
-- 실무용 화면은 제한 시간(없음, 1초, 10초, 1분, 10분)을 고르면 그 안에 끝날 방법 중 길이가 가장 짧을 방법을 추천한다.
-  추천과 실제 결과가 다르면 그대로 알려 준다. 자세한 내용은 [web_v2/README.md](web_v2/README.md).
 - v3는 실험 4와 같은 탐색 코드(`algorithms/search/`)를 브라우저에서 돌린다. 추천은 조각이 300개 이상이면 국소 탐색 + 래스터,
   아니고 평균 꼭짓점이 10개 이상이면 유전 알고리즘 + 래스터, 그 밖에는 유전 알고리즘 + NFP다. 자세한 내용은 [web_v3/README.md](web_v3/README.md).
-- v2와 비교용 화면은 면적 큰 순으로 한 번 배치하며 가능 위치 계산 방법만 고른다.
 - main에 합쳐질 때마다 GitHub Actions가 자동으로 다시 배포한다.
-- 로컬에서 확인하려면 `python tools/build_web.py --serve`를 실행하고 http://localhost:8000/v3/, http://localhost:8000/v2/, http://localhost:8000/ 을 연다.
+- 로컬에서 확인하려면 `python tools/build_web.py --serve`를 실행하고 http://localhost:8000/v3/ 를 연다.
 
 ## 진행 상황
 
@@ -100,8 +95,7 @@ algorithms/
   nfp/               2. NFP
   raster/            3. 래스터
 experiments/         실험 규칙(README.md), selected.txt(실험 인스턴스 7개), 부품 그림
-web/                 웹 비교용 화면 (브라우저 단독, Pyodide)
-web_v2/              웹 실무용 화면, timing.js(실험 3으로 만든 예상 시간표)
+web_v3/              웹 화면 (브라우저 단독, Pyodide)
 tools/
   run.py             알고리즘 실행 + 검증 + 저장
   report.py          선정 7개 실행 → 제약 검사, 수치표, 배치 그림 HTML + CSV (results/)
