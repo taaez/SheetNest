@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web_v3"  # 웹 화면 원본
 V3 = "v3"  # 웹 화면이 들어갈 하위 폴더. 보고서와 발표자료에 적힌 주소라 바꾸지 않는다
-STATIC = ["index.html", "app.js", "export.js", "worker.js", "style.css", "timing.js"]
+STATIC = ["index.html", "app.js", "export.js", "worker.js", "style.css"]
 WEB_PY = ["bridge.py", "search_bridge.py"]  # 화면과 팀 코드를 잇는 연결부
 REDIRECT = """<!DOCTYPE html>
 <html lang="ko">

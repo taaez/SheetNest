@@ -16,8 +16,7 @@ python examples/make_examples.py
 pytest
 ```
 
-`pytest`에 failed가 없으면 준비 완료. push하려면 저장소 collaborator 초대를 먼저 수락한다.
-자세한 처음 설정은 [docs/IMPLEMENT_GUIDE.md](docs/IMPLEMENT_GUIDE.md) 2절.
+`pytest`에 failed가 없으면 준비 완료.
 
 ## 2. 브랜치
 
@@ -59,7 +58,7 @@ ruff check . --fix
 
 ## 5. 공통 모듈 규칙
 
-- 배치 순서는 `nesting/sequence.py`의 고정 순서만 쓴다. 위치 선택은 Bottom-Left로 통일한다.
+- 위치 선택은 Bottom-Left로 통일한다. 새 방법을 넣을 때의 규칙은 [docs/SPEC.md](docs/SPEC.md) 5.8절.
 - 비교 대상 방법은 `nesting/runner.py`의 `Placer`를 상속해 `place()`만 구현하고 `run()`으로 실행한다.
   시간 측정과 결과 생성을 각자 따로 만들지 않는다.
 - `tests/test_constraints.py`(제약 검사)를 통과해야 main에 올린다. CI에서 자동으로 돈다.
