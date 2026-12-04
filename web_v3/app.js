@@ -46,12 +46,12 @@ const UPLOAD_VALUE = "__upload__";
 // 추천 규칙 (보고서 4.1.5절, 6.2.7절. web_v3/README.md 참고)
 // 1) 조각이 PIECE_LIMIT개 이상이면 국소 탐색 + 래스터
 // 2) 아니고 조각의 평균 꼭짓점이 VERTEX_LIMIT개 이상이면 유전 알고리즘 + 래스터
-// 3) 그 밖에는 국소 탐색 + NFP
+// 3) 그 밖에는 유전 알고리즘 + NFP
 const PIECE_LIMIT = 300; // 실험 5: shirts 99개에서는 NFP 조합, 396개 이상에서는 래스터 조합이 가장 짧았다
 const VERTEX_LIMIT = 10; // 실험 4: 평균 꼭짓점 9.1개 이하인 도면은 NFP 조합, 20개 이상(swim, gardeyn1)은 래스터 조합이 가장 짧았다
 const REC_MANY = { order: "ls", placer: "raster", rule: "many" };
 const REC_COMPLEX = { order: "ga", placer: "raster", rule: "complex" };
-const REC_SIMPLE = { order: "ls", placer: "nfp", rule: "simple" };
+const REC_SIMPLE = { order: "ga", placer: "nfp", rule: "simple" };
 // 안전망: 추천 조합이나 고른 조합이 첫 배치도 끝내지 못하는 경우(예: 오목한 조각이 많은 올린 도면의 NFP)에도
 // 결과가 하나는 남도록, 정렬 규칙 + 래스터(배치 6번, 보통 몇 초 안에 끝남)를 함께 계산한다.
 const SAFETY_KEY = "rules+raster";
@@ -583,7 +583,7 @@ function renderRecommend(rec) {
   } else {
     why =
       `조각이 ${rec.pieces.toLocaleString("ko-KR")}개이고 평균 꼭짓점이 ${v}개로 모양이 단순합니다. ` +
-      `NFP로도 순서를 충분히 바꿔 볼 수 있어, 위치가 정확한 NFP로 순서를 조금씩 고치는 국소 탐색 + NFP가 가장 짧았습니다.`;
+      `NFP로도 순서를 충분히 바꿔 볼 수 있어, 위치가 정확한 NFP로 여러 순서를 섞어 가며 고치는 유전 알고리즘 + NFP가 5분 이상에서 평균적으로 가장 짧았습니다.`;
   }
   el.recommend.innerHTML =
     `<p class="r-head"><span>추천</span>${labelOf(rec.key)}</p>` +
